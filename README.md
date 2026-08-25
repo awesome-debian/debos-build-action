@@ -6,7 +6,7 @@ image published directly by upstream go-debos/debos
 (`ghcr.io/go-debos/debos`) — no third-party mirror, no reimplementation.
 
 This is the single build-logic source of truth: any org's thin recipe repo
-calls `uses: YOUR_ORG/debos-build-action@main` instead of copy-pasting a
+calls `uses: awesome-debian/debos-build-action@main` instead of copy-pasting a
 `docker run` block. Fix or improve the build here, every consumer picks it
 up.
 
@@ -19,7 +19,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - uses: YOUR_ORG/debos-build-action@main
+      - uses: awesome-debian/debos-build-action@main
         with:
           recipe: recipe.yaml
           architecture: amd64
@@ -36,7 +36,7 @@ jobs:
             *.img
 ```
 
-See [`YOUR_ORG/debos-custom-os`](https://github.com/YOUR_ORG/debos-custom-os)
+See [`awesome-debian/debos-custom-os`](https://github.com/awesome-debian/debos-custom-os)
 for a full working repo built on top of this action.
 
 ## Inputs
