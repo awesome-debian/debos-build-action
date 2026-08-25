@@ -18,7 +18,7 @@ actions:
     description: Create the test user and set the hostname
     chroot: true
     command: |
-      adduser --gecos {{ $username }} --disabled-password {{ $username }}
+      useradd -m -s /bin/sh {{ $username }}
       mkdir -p /home/{{ $username }}/.ssh
       echo {{ $hostname }} > /etc/hostname
 
