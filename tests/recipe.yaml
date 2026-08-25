@@ -1,6 +1,7 @@
 {{ $architecture := or .architecture "amd64" }}
 {{ $suite := or .suite "trixie" }}
 {{ $hostname := or .hostname "debos-action-test" }}
+{{ $username := or .username "admin" }}
 
 architecture: {{ $architecture }}
 
@@ -14,9 +15,25 @@ actions:
     variant: minbase
 
   - action: run
-    description: Set the hostname
+    description: Create the test user and set the hostname
     chroot: true
-    command: echo {{ $hostname }} > /etc/hostname
+    command: |
+      adduser --gecos {{ $username }} --disabled-password {{ $username }}
+      mkdir -p /home/{{ $username }}/.ssh
+      echo {{ $hostname }} > /etc/hostname
+
+  - action: overlay
+    description: Install the injected SSH public key
+    source: overlays/ssh-key
+    destination: /home/{{ $username }}/.ssh
+
+  - action: run
+    description: Fix ownership on the injected SSH key
+    chroot: true
+    command: |
+      chown -R {{ $username }}:{{ $username }} /home/{{ $username }}/.ssh
+      chmod 700 /home/{{ $username }}/.ssh
+      chmod 600 /home/{{ $username }}/.ssh/authorized_keys
 
   - action: pack
     description: Pack rootfs contents to a tarball

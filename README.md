@@ -51,6 +51,8 @@ for a full working repo built on top of this action.
 | `ssh-public-key` | _(empty)_ | Written to `overlays/ssh-key/authorized_keys` next to the recipe; skipped if empty |
 | `extra-template-vars` | _(empty)_ | Extra `-t KEY:VALUE` vars, one per line |
 | `debos-image` | `ghcr.io/go-debos/debos:main` | Pin to a release tag for reproducible builds |
+| `smoke-test` | `true` | Extract the built tarball and verify hostname/user/SSH key actually landed, instead of trusting a green build |
+| `smoke-test-glob` | `*.tar.gz` | Glob (relative to the recipe's directory) matching the built tarball |
 
 Requires a KVM-capable runner (standard `ubuntu-latest` GitHub-hosted
 runners have `/dev/kvm`) and `--privileged` docker, both handled internally.

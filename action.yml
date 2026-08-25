@@ -38,6 +38,15 @@ inputs:
   debos-image:
     description: debos container image to run.
     default: ghcr.io/go-debos/debos:main
+  smoke-test:
+    description: >
+      After building, extract the produced rootfs tarball and verify the
+      hostname/user/SSH key actually landed instead of just trusting a green
+      build. Set to 'false' to skip (e.g. recipes that don't pack a tarball).
+    default: 'true'
+  smoke-test-glob:
+    description: Glob (relative to the recipe's directory) matching the built tarball.
+    default: '*.tar.gz'
 
 runs:
   using: composite
@@ -88,3 +97,52 @@ runs:
           -t "username:${USERNAME_VAR}" \
           "${extra_args[@]}" \
           "${recipe_file}"
+
+    - name: Smoke test built image
+      if: inputs.smoke-test == 'true'
+      shell: bash
+      env:
+        RECIPE: ${{ inputs.recipe }}
+        GLOB: ${{ inputs.smoke-test-glob }}
+        HOSTNAME_VAR: ${{ inputs.hostname }}
+        USERNAME_VAR: ${{ inputs.username }}
+        SSH_PUBLIC_KEY: ${{ inputs.ssh-public-key }}
+      run: |
+        set -euo pipefail
+        recipe_dir="$(cd "$(dirname "$RECIPE")" && pwd)"
+        shopt -s nullglob
+        matches=("${recipe_dir}"/${GLOB})
+        if [ "${#matches[@]}" -eq 0 ]; then
+          echo "::notice::No file matched smoke-test-glob '${GLOB}' in ${recipe_dir}; skipping smoke test."
+          exit 0
+        fi
+        tarball="${matches[0]}"
+        echo "Smoke testing ${tarball}"
+
+        root="$(mktemp -d)"
+        sudo tar -xzf "$tarball" -C "$root"
+
+        fail=0
+        if [ -n "$HOSTNAME_VAR" ]; then
+          got="$(cat "$root/etc/hostname" 2>/dev/null || true)"
+          if [ "$got" != "$HOSTNAME_VAR" ]; then
+            echo "::error::hostname mismatch: expected '$HOSTNAME_VAR', got '$got' in /etc/hostname"
+            fail=1
+          fi
+        fi
+        if [ -n "$USERNAME_VAR" ]; then
+          if ! sudo grep -q "^${USERNAME_VAR}:" "$root/etc/passwd" 2>/dev/null; then
+            echo "::error::user '$USERNAME_VAR' not found in /etc/passwd"
+            fail=1
+          fi
+        fi
+        if [ -n "$SSH_PUBLIC_KEY" ] && [ -n "$USERNAME_VAR" ]; then
+          keyfile="$root/home/${USERNAME_VAR}/.ssh/authorized_keys"
+          if ! sudo test -s "$keyfile"; then
+            echo "::error::${keyfile#$root} missing or empty"
+            fail=1
+          fi
+        fi
+
+        sudo rm -rf "$root"
+        [ "$fail" -eq 0 ] && echo "Smoke test passed" || { echo "::error::Smoke test failed"; exit 1; }

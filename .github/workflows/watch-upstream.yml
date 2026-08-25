@@ -1,0 +1,38 @@
+name: Watch upstream go-debos/debos releases
+
+on:
+  schedule:
+    # Weekly, mirrors go-debos/debos's own CI cadence.
+    - cron: "0 4 * * 1"
+  workflow_dispatch:
+
+permissions:
+  issues: write
+
+jobs:
+  watch:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check for a new upstream release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          TAG="$(gh api repos/go-debos/debos/releases/latest --jq '.tag_name' 2>/dev/null || true)"
+          if [ -z "$TAG" ]; then
+            echo "::notice::go-debos/debos has no tagged releases; nothing to compare (this action defaults to the rolling :main tag, which is unaffected)."
+            exit 0
+          fi
+
+          existing="$(gh issue list --repo "$GITHUB_REPOSITORY" --search "\"$TAG\" in:title" --json number --jq '.[0].number' || true)"
+          if [ -n "$existing" ] && [ "$existing" != "null" ]; then
+            echo "::notice::Already have an issue for $TAG (#$existing)"
+            exit 0
+          fi
+
+          BODY=$(printf 'go-debos/debos just tagged **%s**: https://github.com/go-debos/debos/releases/tag/%s\n\nThis action defaults to the rolling `ghcr.io/go-debos/debos:main` tag, so nothing breaks automatically. If any consumer pins `debos-image` to a specific tag for reproducible builds, consider bumping it and re-running their test suite.' "$TAG" "$TAG")
+          gh label create upstream-release --repo "$GITHUB_REPOSITORY" --force >/dev/null 2>&1 || true
+          gh issue create --repo "$GITHUB_REPOSITORY" \
+            --title "go-debos/debos released $TAG" \
+            --label "upstream-release" \
+            --body "$BODY"
