@@ -1,0 +1,29 @@
+name: Test action
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  self-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Throwaway SSH key (injection smoke test only)
+        id: key
+        run: |
+          ssh-keygen -t ed25519 -N '' -f /tmp/test_key
+          echo "pub=$(cat /tmp/test_key.pub)" >> "$GITHUB_OUTPUT"
+
+      - name: Build test image with this action
+        uses: ./
+        with:
+          recipe: tests/recipe.yaml
+          architecture: amd64
+          suite: trixie
+          hostname: debos-action-test
+          ssh-public-key: ${{ steps.key.outputs.pub }}
+
+      - name: Assert the tarball was produced
+        run: test -s tests/test-image.tar.gz

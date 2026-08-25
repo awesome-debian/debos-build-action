@@ -1,0 +1,24 @@
+{{ $architecture := or .architecture "amd64" }}
+{{ $suite := or .suite "trixie" }}
+{{ $hostname := or .hostname "debos-action-test" }}
+
+architecture: {{ $architecture }}
+
+actions:
+  - action: debootstrap
+    description: Bootstrap a minimal Debian base system
+    suite: {{ $suite }}
+    components:
+      - main
+    mirror: https://deb.debian.org/debian
+    variant: minbase
+
+  - action: run
+    description: Set the hostname
+    chroot: true
+    command: echo {{ $hostname }} > /etc/hostname
+
+  - action: pack
+    description: Pack rootfs contents to a tarball
+    file: test-image.tar.gz
+    compression: gz

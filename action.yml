@@ -1,0 +1,90 @@
+name: 'debos build'
+description: >
+  Build a custom Debian image from a debos recipe, using the debos
+  container image published directly by upstream go-debos/debos
+  (ghcr.io/go-debos/debos), not a third-party mirror.
+branding:
+  icon: 'package'
+  color: 'red'
+
+inputs:
+  recipe:
+    description: Path to the debos recipe YAML, relative to the repo root.
+    default: recipe.yaml
+  architecture:
+    description: Target architecture (amd64, arm64, armhf, ...).
+    default: amd64
+  suite:
+    description: Debian suite (trixie, bookworm, ...).
+    default: trixie
+  hostname:
+    description: Hostname baked into the image (passed as the "hostname" template var).
+    default: debian-custom
+  username:
+    description: Default admin username (passed as the "username" template var).
+    default: admin
+  ssh-public-key:
+    description: >
+      SSH public key to inject at overlays/ssh-key/authorized_keys next to
+      the recipe (that path is the convention this action's default
+      recipe.yaml expects). Leave empty to skip injection for recipes that
+      don't use that overlay.
+    default: ''
+  extra-template-vars:
+    description: >
+      Extra "-t KEY:VALUE" debos template variables, one per line, e.g.
+      "release:1.2.3".
+    default: ''
+  debos-image:
+    description: debos container image to run.
+    default: ghcr.io/go-debos/debos:main
+
+runs:
+  using: composite
+  steps:
+    - name: Inject SSH public key
+      if: inputs.ssh-public-key != ''
+      shell: bash
+      env:
+        RECIPE: ${{ inputs.recipe }}
+        SSH_PUBLIC_KEY: ${{ inputs.ssh-public-key }}
+      run: |
+        set -euo pipefail
+        dir="$(dirname "$RECIPE")/overlays/ssh-key"
+        mkdir -p "$dir"
+        printf '%s\n' "$SSH_PUBLIC_KEY" > "$dir/authorized_keys"
+
+    - name: Run debos
+      shell: bash
+      env:
+        RECIPE: ${{ inputs.recipe }}
+        ARCHITECTURE: ${{ inputs.architecture }}
+        SUITE: ${{ inputs.suite }}
+        HOSTNAME_VAR: ${{ inputs.hostname }}
+        USERNAME_VAR: ${{ inputs.username }}
+        DEBOS_IMAGE: ${{ inputs.debos-image }}
+        EXTRA_TEMPLATE_VARS: ${{ inputs.extra-template-vars }}
+      run: |
+        set -euo pipefail
+        recipe_dir="$(cd "$(dirname "$RECIPE")" && pwd)"
+        recipe_file="$(basename "$RECIPE")"
+
+        extra_args=()
+        while IFS= read -r line; do
+          [ -z "$line" ] && continue
+          extra_args+=(-t "$line")
+        done <<< "$EXTRA_TEMPLATE_VARS"
+
+        docker run --rm --privileged \
+          --device /dev/kvm \
+          -v "${recipe_dir}:/recipes" -w /recipes \
+          --tmpfs /scratch:exec --tmpfs /run \
+          -e SYSTEMD_NSPAWN_UNIFIED_HIERARCHY=1 \
+          "${DEBOS_IMAGE}" -v \
+          --fakemachine-backend=kvm \
+          -t "architecture:${ARCHITECTURE}" \
+          -t "suite:${SUITE}" \
+          -t "hostname:${HOSTNAME_VAR}" \
+          -t "username:${USERNAME_VAR}" \
+          "${extra_args[@]}" \
+          "${recipe_file}"
